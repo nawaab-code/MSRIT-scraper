@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nawaab-code/MSRIT-scraper/main/schema/common.schema.json",
+  "title": "Shared definitions",
+  "description": "Building blocks the other schemas $ref. Not a data set itself.",
+  "$defs": {
+    "usn": {
+      "description": "A student's USN, upper case, for example `1MS00XX000`.",
+      "type": "string",
+      "pattern": "^\\d[A-Z]{2}\\d{2}[A-Z]+\\d+(-T)?$"
+    },
+    "plainDate": {
+      "description": "A calendar date, YYYY-MM-DD. The library converts the portal's dd-mm-yyyy and dd/mm/yyyy forms.",
+      "type": "string",
+      "format": "date"
+    },
+    "timeOfDay": {
+      "description": "24-hour HH:MM, zero padded.",
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "nullableText": {
+      "description": "Text the portal may leave blank. Blank is null, never an empty string.",
+      "type": ["string", "null"],
+      "minLength": 1
+    }
+  }
+}

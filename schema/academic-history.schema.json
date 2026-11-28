@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nawaab-code/MSRIT-scraper/main/schema/academic-history.schema.json",
+  "title": "Academic history: exam history, SGPA and CGPA",
+  "description": "ACADEMIC data set: a student's own exam history, SGPA, CGPA and backlogs. Closed on purpose: every object sets additionalProperties false so a consumer can refuse unknown fields, and nothing here can name a student. It is the document `readAcademicHistory` returns without its `warnings`. Bounds: at most 30 exam sessions, 40 courses a session and 100 backlogs. At least one exam session is required: a page that yielded no sessions is a page that was not understood.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["cumulative", "backlogs", "backlog_credits", "semesters", "portal_updated_on"],
+  "properties": {
+    "cumulative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["credits_earned", "credits_remaining", "cgpa"],
+      "properties": {
+        "credits_earned": { "type": ["number", "null"], "minimum": 0, "maximum": 1000 },
+        "credits_remaining": { "type": ["number", "null"], "minimum": 0, "maximum": 1000 },
+        "cgpa": { "$ref": "#/$defs/gradePoint" }
+      }
+    },
+    "backlogs": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["course_code", "course_kind", "course_name", "credits", "attempts"],
+        "properties": {
+          "course_code": { "type": ["string", "null"], "minLength": 1, "maxLength": 40 },
+          "course_kind": {
+            "description": "From the (T) or (P) suffix the back-log table adds. Null when there was none.",
+            "enum": ["theory", "practical", null]
+          },
+          "course_name": { "type": ["string", "null"], "minLength": 1, "maxLength": 200 },
+          "credits": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "attempts": { "type": ["integer", "null"], "minimum": 0, "maximum": 50 }
+        }
+      }
+    },
+    "backlog_credits": { "type": ["number", "null"], "minimum": 0, "maximum": 1000 },
+    "semesters": {
+      "description": "Exam sessions in the page's own order, oldest first. A supplementary sitting is a session, not a semester. A course code may repeat across sessions; that repetition is the backlog history.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "items": { "$ref": "#/$defs/session" }
+    },
+    "portal_updated_on": {
+      "description": "The portal's own `Last Updated On` stamp. Null when it was not on the page.",
+      "oneOf": [{ "$ref": "common.schema.json#/$defs/plainDate" }, { "type": "null" }]
+    }
+  },
+  "$defs": {
+    "gradePoint": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["term", "parity", "supplementary", "year", "month", "credits_registered", "credits_earned", "sgpa", "cgpa", "courses"],
+      "properties": {
+        "term": { "description": "The session caption verbatim, for example `ODD Feb 2025`.", "type": "string", "minLength": 1, "maxLength": 120 },
+        "parity": { "enum": ["odd", "even", null] },
+        "supplementary": { "type": "boolean" },
+        "year": { "type": ["integer", "null"], "minimum": 1900, "maximum": 2200 },
+        "month": { "type": ["integer", "null"], "minimum": 1, "maximum": 12 },
+        "credits_registered": { "type": ["number", "null"], "minimum": 0, "maximum": 500 },
+        "credits_earned": { "type": ["number", "null"], "minimum": 0, "maximum": 500 },
+        "sgpa": { "$ref": "#/$defs/gradePoint" },
+        "cgpa": {
+          "description": "The running average after this session. Null on the first, which has no running average yet.",
+          "$ref": "#/$defs/gradePoint"
+        },
+        "courses": {
+          "type": "array",
+          "maxItems": 40,
+          "items": { "$ref": "#/$defs/sessionCourse" }
+        }
+      }
+    },
+    "sessionCourse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["course_code", "course_name", "credits_registered", "credits_earned", "gpa", "grade", "audited"],
+      "properties": {
+        "course_code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "course_name": { "type": ["string", "null"], "minLength": 1, "maxLength": 200 },
+        "credits_registered": { "description": "Null for an audited course.", "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "credits_earned": { "description": "Null for an audited course.", "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "gpa": { "$ref": "#/$defs/gradePoint" },
+        "grade": { "type": ["string", "null"], "minLength": 1, "maxLength": 10 },
+        "audited": { "description": "True where the portal wrote `Audit` instead of credits.", "type": "boolean" }
+      }
+    }
+  }
+}

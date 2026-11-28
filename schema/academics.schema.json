@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nawaab-code/MSRIT-scraper/main/schema/academics.schema.json",
+  "title": "Academics: attendance and CIE per course",
+  "description": "ACADEMIC data set: a student's own attendance and CIE marks. Closed on purpose: every object sets additionalProperties false so a consumer can refuse unknown fields, and nothing here can name a student (no USN, name, email, mobile, DOB or photo) or a course's catalogue details (name, portal ids). A course is named only by `course_code` and `sem_id`. A missing `attendance` or `cie` means that section was not read (no link on the dashboard); an empty `records` or `cie` array means it was read and is empty. A consumer can use the difference to decide whether to replace stored data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["courses"],
+  "properties": {
+    "courses": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/course" }
+    }
+  },
+  "$defs": {
+    "course": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["course_code", "sem_id"],
+      "properties": {
+        "course_code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "sem_id": {
+          "description": "The portal's id for the semester offering. Together with course_code it names one offering. Null when the dashboard link carried none.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "attendance": { "$ref": "#/$defs/attendance" },
+        "cie": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/cieMark" }
+        }
+      }
+    },
+    "attendance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["percentage", "total_present", "total_absent", "still_to_go", "records"],
+      "properties": {
+        "percentage": {
+          "description": "The dashboard's percentage for the course. The dashboard parser reads it as a whole number.",
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "total_present": { "type": ["integer", "null"], "minimum": 0 },
+        "total_absent": { "type": ["integer", "null"], "minimum": 0 },
+        "still_to_go": {
+          "description": "Null for courses whose page omits STILL TO GO.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "records": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["date", "time_slot", "status"],
+            "properties": {
+              "date": { "$ref": "common.schema.json#/$defs/plainDate" },
+              "time_slot": { "type": ["string", "null"], "minLength": 1, "maxLength": 40 },
+              "status": {
+                "description": "Present or absent, in whatever case the portal used. The library refuses a page with any other value.",
+                "type": "string",
+                "pattern": "^([Pp][Rr][Ee][Ss][Ee][Nn][Tt]|[Aa][Bb][Ss][Ee][Nn][Tt])$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "cieMark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component", "marks_obtained", "marks_max"],
+      "properties": {
+        "component": { "description": "The portal's column heading, for example `IA1`.", "type": "string", "minLength": 1, "maxLength": 100 },
+        "marks_obtained": {
+          "description": "Text, because the portal also writes `AB`, `-` and similar. Empty when the cell was empty.",
+          "type": "string",
+          "maxLength": 40
+        },
+        "marks_max": { "description": "Null when the cell had no `/max` part.", "type": ["string", "null"], "maxLength": 40 }
+      }
+    }
+  }
+}

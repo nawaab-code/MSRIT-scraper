@@ -1,0 +1,55 @@
+{
+  "name": "msrit-scraper",
+  "version": "0.1.0",
+  "description": "Read a student's own records from the MSRIT parents portal with their own credentials, using their installed Google Chrome.",
+  "license": "MIT",
+  "author": "Nawaab Labs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nawaab-code/MSRIT-scraper.git"
+  },
+  "homepage": "https://github.com/nawaab-code/MSRIT-scraper#readme",
+  "bugs": {
+    "url": "https://github.com/nawaab-code/MSRIT-scraper/issues"
+  },
+  "keywords": [
+    "msrit",
+    "scraper",
+    "playwright",
+    "student-records"
+  ],
+  "type": "commonjs",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./errors": "./src/errors.js",
+    "./schema/*.json": "./schema/*.json",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "msrit-scrape": "bin/msrit-scrape.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "schema/",
+    "tools/",
+    "requirements-scrapling.txt",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "playwright-core": "^1.60.0"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  }
+}
