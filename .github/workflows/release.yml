@@ -130,7 +130,17 @@ jobs:
           TARBALL: ${{ needs.publish.outputs.tarball }}
           INTEGRITY: ${{ needs.publish.outputs.integrity }}
         run: |
-          npm pack "$NPM_PACKAGE" --ignore-scripts --registry https://registry.npmjs.org --pack-destination "$RUNNER_TEMP"
+          for attempt in {1..30}; do
+            if npm pack "$NPM_PACKAGE" --ignore-scripts --prefer-online --registry https://registry.npmjs.org --pack-destination "$RUNNER_TEMP"; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo "::error::The published npm package is still unavailable after five minutes."
+              exit 1
+            fi
+            echo "Waiting for npm registry processing ($attempt/30)."
+            sleep 10
+          done
           node --input-type=module <<'NODE'
           import { createHash } from 'node:crypto';
           import { readFileSync } from 'node:fs';
