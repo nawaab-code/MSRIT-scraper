@@ -260,6 +260,15 @@ npm ci
 npm test       # node --test; needs Google Chrome, not the real portal
 ```
 
+Every pull request runs the tests on Node 22 and 24, a gitleaks scan of the
+whole history, and CodeQL. Code scanning only works on a public repository (or
+with GitHub Advanced Security), so the CodeQL check fails while this repository
+is private; that is expected until it goes public.
+
+Releases are published to npm from GitHub Actions with provenance, using npm
+trusted publishing (no npm token). To check where an installed copy was built,
+run `npm audit signatures`.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md). The most important rule: never put real
 student data in a fixture, a test, an issue or a pull request. To update a
 parser after the portal changes, `tools/capture_portal_page.js` records a page
