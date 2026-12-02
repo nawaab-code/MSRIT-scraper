@@ -39,11 +39,48 @@ class HttpApiTest(unittest.IsolatedAsyncioTestCase):
         self.recognizer.warmup.assert_called_once_with()
         health = await self.client.get("/healthz")
         self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json(), {
+            "status": "ok", "service": "msrit-ocr", "protocol_version": 1,
+            "instance_id": None,
+        })
         response = await self.client.post(PATH, json=PAYLOAD)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(response.json(), {"code": "A0B23"})
         self.recognizer.recognize.assert_called_once_with(IMAGE, "image/png")
+
+    async def test_readiness_identifies_the_managed_instance(self):
+        identity = "abcdef01-2345-4678-8abc-1234567890ab"
+        app = create_app(lambda: self.recognizer, instance_id=identity)
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+                self.assertEqual((await client.get("/healthz")).json()["instance_id"], identity)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+            self.assertEqual((await client.get("/healthz")).status_code, 503)
+
+    async def test_readiness_waits_for_model_warmup(self):
+        started, release = Event(), Event()
+
+        def warmup():
+            started.set()
+            if not release.wait(timeout=5):
+                raise RuntimeError("Synthetic warmup timed out")
+
+        recognizer = Mock(warmup=Mock(side_effect=warmup))
+        app = create_app(lambda: recognizer)
+        context = app.router.lifespan_context(app)
+        starting = asyncio.create_task(context.__aenter__())
+        try:
+            self.assertTrue(await asyncio.to_thread(started.wait, 4))
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+                self.assertEqual((await client.get("/healthz")).status_code, 503)
+                release.set()
+                await starting
+                self.assertEqual((await client.get("/healthz")).status_code, 200)
+        finally:
+            release.set()
+            await starting
+            await context.__aexit__(None, None, None)
 
     async def test_abstention_is_success_without_a_code(self):
         self.recognizer.recognize.return_value = None

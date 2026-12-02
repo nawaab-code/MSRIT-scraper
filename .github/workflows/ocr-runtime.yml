@@ -1,0 +1,74 @@
+name: Frozen OCR runtime
+
+# Release gate and manual validation for the runtime embedded in desktop builds.
+# Always freeze on the target CPU; PyInstaller cannot cross-compile Python/native wheels.
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ocr_service/**'
+      - 'scripts/*ocr*'
+      - 'requirements-ocr*.txt'
+      - 'package.json'
+      - '.github/workflows/ocr-runtime.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Freeze against glibc 2.35 for supported Ubuntu/Debian installations.
+          - runner: ubuntu-22.04
+            arch: x64
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+          - runner: windows-latest
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+      - name: Freeze the actual npm package and test inference without host Python
+        env:
+          OCR_ARCH: ${{ matrix.arch }}
+        run: |
+          work="$RUNNER_TEMP"
+          # Git Bash tar needs POSIX paths rather than a Windows drive colon.
+          if [ "$RUNNER_OS" = "Windows" ]; then work="$(cygpath -u "$RUNNER_TEMP")"; fi
+          npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP" > "$work/ocr-npm-pack.json"
+          archive=$(node -p "require(process.env.RUNNER_TEMP + '/ocr-npm-pack.json')[0].filename")
+          mkdir -p "$work/ocr-package"
+          tar -xzf "$work/$archive" -C "$work/ocr-package"
+          scraper="$work/ocr-package/package"
+          if [ "$(uname -s)" = "Darwin" ]; then
+            # Recent runners prefer macOS 14 optimized wheels. Resolve against
+            # Ventura explicitly, then install only those compatible wheels.
+            target_arch="$OCR_ARCH"
+            if [ "$target_arch" = "x64" ]; then target_arch="x86_64"; fi
+            wheelhouse="$work/ocr-wheels-$OCR_ARCH"
+            python -m pip download --only-binary=:all: --platform "macosx_13_0_$target_arch" --python-version 3.12 --implementation cp --abi cp312 --dest "$wheelhouse" -r "$scraper/requirements-ocr-build.txt"
+            python -m pip install --no-index --find-links "$wheelhouse" --force-reinstall -r "$scraper/requirements-ocr-build.txt"
+          else
+            python -m pip install --only-binary=:all: -r "$scraper/requirements-ocr-build.txt"
+          fi
+          python "$scraper/scripts/build_ocr_runtime.py" --out-dir "$work/frozen-ocr" --arch "$OCR_ARCH"
+          python "$scraper/scripts/smoke_ocr_runtime.py" "$work/frozen-ocr/msrit-ocr" --check-parent-exit

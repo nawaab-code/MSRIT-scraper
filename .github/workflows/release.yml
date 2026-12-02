@@ -41,9 +41,13 @@ jobs:
       - run: python -m unittest discover -s test/python -v
       - run: python -c 'from ocr_service.recognition import DdddRecognizer; DdddRecognizer().warmup()'
 
+  runtime:
+    name: Validate native frozen OCR runtimes
+    uses: ./.github/workflows/ocr-runtime.yml
+
   publish:
     name: Publish to npm
-    needs: test
+    needs: [test, runtime]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Limit this environment to `v*` tags and add required reviewers in the repository settings.
@@ -177,6 +181,14 @@ jobs:
           This release adds an optional CPU-only DdddOCR service and the configurable `createOcrClient` export. The client supports HTTPS endpoints and local loopback HTTP. Manual security code providers continue to work.
 
           See the [local OCR service setup](https://github.com/nawaab-code/MSRIT-scraper/blob/v0.3.0/README.md#local-ocr-service) for Docker Compose, native Python installation, and the HTTP contract.
+          NOTES
+          fi
+          if [ "$TAG" = "v0.4.0" ]; then
+            cat >> "$notes" <<'NOTES'
+
+          This release adds a self-contained CPU OCR runtime builder for native macOS arm64/x64 and Linux x64. Desktop apps can embed its Python interpreter, model and native dependencies, so users need no VM, Python installation or separate OCR service installation.
+
+          The loopback HTTP service retains the configurable OCR client contract, including manually managed local endpoints and trusted remote HTTPS services. Recognition still requires the user's consent; manual entry remains available.
           NOTES
           fi
           gh release create "$TAG" "$RUNNER_TEMP/$TARBALL" --verify-tag --title "$TAG" --notes-file "$notes"

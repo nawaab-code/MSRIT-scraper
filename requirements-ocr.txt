@@ -1,8 +1,13 @@
 ddddocr==1.6.1
 numpy==2.2.6
-onnxruntime==1.32.0
+# 1.19.2's Python 3.12 universal2 binary targets macOS 11 on both architectures.
+# Later wheels tagged macOS 13 can contain binaries requiring 13.3 or 13.4.
+onnxruntime==1.19.2; sys_platform == "darwin"
+onnxruntime==1.32.0; sys_platform != "darwin"
 opencv-python-headless==5.0.0.93; sys_platform == "linux"
-opencv-python==5.0.0.93; sys_platform == "darwin" or sys_platform == "win32"
+# Newer Intel OpenCV wheels require macOS 14.
+opencv-python==4.12.0.88; sys_platform == "darwin"
+opencv-python==5.0.0.93; sys_platform == "win32"
 pillow==12.2.0
 starlette==1.10.0
 uvicorn==0.55.0
