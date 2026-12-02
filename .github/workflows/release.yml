@@ -117,7 +117,7 @@ jobs:
     name: Publish GitHub release
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -130,15 +130,15 @@ jobs:
           TARBALL: ${{ needs.publish.outputs.tarball }}
           INTEGRITY: ${{ needs.publish.outputs.integrity }}
         run: |
-          for attempt in {1..30}; do
+          for attempt in {1..60}; do
             if npm pack "$NPM_PACKAGE" --ignore-scripts --prefer-online --registry https://registry.npmjs.org --pack-destination "$RUNNER_TEMP"; then
               break
             fi
-            if [ "$attempt" -eq 30 ]; then
-              echo "::error::The published npm package is still unavailable after five minutes."
+            if [ "$attempt" -eq 60 ]; then
+              echo "::error::The published npm package is still unavailable after ten minutes."
               exit 1
             fi
-            echo "Waiting for npm registry processing ($attempt/30)."
+            echo "Waiting for npm registry processing ($attempt/60)."
             sleep 10
           done
           node --input-type=module <<'NODE'
