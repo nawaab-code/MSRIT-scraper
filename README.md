@@ -117,30 +117,85 @@ When a code is required, omitting `onSecurityCode` raises
 login form. The image and the code are never logged. Pass
 `onSecurityCodeOutcome` to receive `accepted`, `rejected`, or `abandoned`.
 
-### Local OCR service
+### Bundled desktop OCR
 
-Start the CPU-only DdddOCR service from a source checkout or from the installed
-package directory. Compose publishes the service on `127.0.0.1:8765`.
+Desktop applications can ship the CPU OCR worker alongside their application.
+The native `msrit-ocr` executable includes Python, DdddOCR's default and beta
+model weights, ONNX Runtime CPU, NumPy, Pillow and OpenCV. Users install no
+Python, Docker, OCR service or model files. Recognition runs locally without
+network access. The application owns the worker process and uses the existing
+HTTP client over loopback; portal login still needs the portal connection.
 
-```bash
-docker compose -f ocr_service/compose.yaml up -d --build --wait
-curl --fail http://127.0.0.1:8765/healthz
-```
-
-For a native installation, use Python 3.12 on a machine with compatible
-ONNX Runtime and OpenCV wheels.
+Build a separate runtime on each supported operating system and architecture
+using Python 3.12. `--arch` must match the build interpreter; PyInstaller does
+not cross-compile. A Linux build inherits its build host's system-library
+requirements, so build on the oldest supported Linux distribution and verify
+the executable on every supported target.
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install --only-binary=:all: -r requirements-ocr.txt
-.venv/bin/python -m uvicorn ocr_service.app:app --host 127.0.0.1 --port 8765 \
-  --workers 1 --no-access-log --no-proxy-headers --ws none --limit-concurrency 32 \
-  --timeout-keep-alive 3
+.venv/bin/python -m pip install --only-binary=:all: -r requirements-ocr-build.txt
+.venv/bin/python scripts/build_ocr_runtime.py --out-dir dist/ocr-runtime --arch x64
+.venv/bin/python scripts/smoke_ocr_runtime.py dist/ocr-runtime/msrit-ocr --check-parent-exit
 ```
 
-`requirements-ocr.txt` pins DdddOCR and the Python runtime dependencies. The
-service loads both bundled models at startup and becomes healthy after both
-run on a synthetic image. The npm client itself needs only Node.js.
+Use `--arch arm64` on a native arm64 interpreter. On Windows use the virtual
+environment's `Scripts/python.exe`. The output is an onedir bundle:
+
+```text
+dist/ocr-runtime/msrit-ocr/
+  msrit-ocr              # msrit-ocr.exe on Windows
+  _internal/            # interpreter, libraries, models and licence metadata
+  THIRD_PARTY_NOTICES.txt
+```
+
+Ship the entire directory outside an Electron application's ASAR archive.
+Start its executable with a free local port, a fresh UUID, and the managing
+process's PID:
+
+```bash
+msrit-ocr --port 8765 --instance-id abcdef01-2345-4678-8abc-1234567890ab --parent-pid 12345
+```
+
+The worker binds only to `127.0.0.1`, defaults to port 8765, warms both models
+before readiness, and exits when the managing process dies. Check that
+`GET /healthz` reports `service: "msrit-ocr"`, `protocol_version: 1` and the
+same `instance_id` before sending an image. Stop the owned process when the
+application exits; SIGTERM on Unix requests graceful shutdown. A port owned
+by another process is an error, not a worker to reuse.
+
+The frozen smoke test launches the executable with an empty `PATH`, no Python
+environment overrides and a temporary working directory. It checks identity,
+at least one exact synthetic recognition, zero wrong codes, blank-image
+abstention, shutdown and, with the flag above, managing-parent death. The test
+harness uses Python/Pillow to draw synthetic images; the worker does not use
+the machine's Python installation. No real portal images or student data are
+needed.
+
+#### External OCR client and source operation
+
+The npm client remains available for applications that already operate their
+own OCR endpoint. It needs only Node.js; it neither downloads nor launches a
+worker. From a source checkout or the installed package directory, developers
+can run the same CLI with Python 3.12:
+
+```bash
+python -m pip install --only-binary=:all: -r requirements-ocr.txt
+python -m ocr_service --port 8765
+```
+
+`python -m ocr_service` accepts the same `--instance-id` and `--parent-pid`
+options as the frozen executable. Without an instance ID, health reports
+`instance_id: null`. The existing optional Compose deployment is also
+available: `docker compose -f ocr_service/compose.yaml up -d --build --wait`.
+It publishes only `127.0.0.1:8765` on the host.
+
+`requirements-ocr.txt` pins DdddOCR and the Python runtime dependencies;
+`requirements-ocr-build.txt` also pins PyInstaller. DdddOCR 1.6.1 and its
+distributed model files come from the [upstream project](https://github.com/sml2h3/ddddocr)
+under its MIT licence. The bundle retains dependency licence metadata and
+third-party notices. Keep these files when redistributing a runtime; this
+repository's PolyForm licence does not replace third-party terms.
 
 ```js
 const { createOcrClient, DEFAULT_OCR_ENDPOINT } = require('msrit-scraper/ocr');
@@ -198,15 +253,21 @@ Each model must have at least 0.95 confidence on the crop.
 
 The service admits one request at a time with no queue. After an inference
 deadline or a disconnect, CPU work already running may finish and keeps the
-slot until it exits. `GET /healthz` returns `200 {"status":"ok"}` after model
-warmup, including while the OCR slot is busy.
+slot until it exits. `GET /healthz` returns the following after model warmup,
+including while the OCR slot is busy:
+
+```json
+{"status":"ok","service":"msrit-ocr","protocol_version":1,"instance_id":null}
+```
+
+A managed worker reports the supplied UUID instead of `null`.
 
 #### Privacy
 
 The OCR request body carries the image and MIME type. Portal credentials,
 cookies, and student records stay with the scraper. The service processes
 images and codes in memory, marks its responses `Cache-Control: no-store`,
-and disables access logs in the commands above. The supplied service binds
+and disables access logs in the CLI and Compose configuration. The supplied service binds
 to loopback on the host and has no application authentication. For a remote
 deployment, put it behind an authenticated HTTPS reverse proxy with request
 and response body logging disabled. Pass authentication headers such as

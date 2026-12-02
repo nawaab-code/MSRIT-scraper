@@ -1,6 +1,6 @@
 {
   "name": "msrit-scraper",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Read a student's own records from the MSRIT parents portal with their own credentials, using their installed Google Chrome.",
   "license": "PolyForm-Strict-1.0.0",
   "author": "Nawaab Labs",
@@ -36,6 +36,10 @@
     "schema/",
     "tools/",
     "ocr_service/",
+    "scripts/build_ocr_runtime.py",
+    "scripts/ocr_runtime_entry.py",
+    "scripts/smoke_ocr_runtime.py",
+    "requirements-ocr-build.txt",
     "requirements-ocr.txt",
     "requirements-scrapling.txt",
     "LICENSE",

@@ -55,7 +55,7 @@ def decode_payload(body: bytes) -> tuple[bytes, str]:
     return decoded, mime
 
 
-def create_app(recognizer_factory=DdddRecognizer) -> Starlette:
+def create_app(recognizer_factory=DdddRecognizer, *, instance_id=None) -> Starlette:
     @asynccontextmanager
     async def lifespan(app: Starlette):
         recognizer = recognizer_factory()
@@ -70,7 +70,10 @@ def create_app(recognizer_factory=DdddRecognizer) -> Starlette:
     async def health(request: Request) -> JSONResponse:
         if getattr(request.app.state, "recognizer", None) is None:
             return error_response(503, "unavailable")
-        return JSONResponse({"status": "ok"}, headers=NO_STORE)
+        return JSONResponse({
+            "status": "ok", "service": "msrit-ocr", "protocol_version": 1,
+            "instance_id": instance_id,
+        }, headers=NO_STORE)
 
     async def ocr(request: Request) -> JSONResponse:
         recognizer = getattr(request.app.state, "recognizer", None)
