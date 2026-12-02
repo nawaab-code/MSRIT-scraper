@@ -3,9 +3,8 @@
  *
  * The login form shows a small image of a few characters (`#cs_cap_box`,
  * input `cs_cap`). This module reads that image, hands it to the caller's
- * `onSecurityCode` function, and types whatever comes back into the form. The
- * library never decides the code: the caller shows the image to the person
- * and returns their answer. The image and the code are never logged.
+ * `onSecurityCode` function, and types the supplied answer into the form.
+ * The image and the code are never logged.
  */
 const { PortalSecurityCodeError, PortalCompatibilityError } = require('./errors');
 
@@ -55,8 +54,9 @@ async function readSecurityCodeImage(page) {
  * @param {Function} deps.log
  * @param {() => Promise<void>} deps.fillLoginForm  fills USN and DOB again if the portal cleared them
  * @param {() => Promise<void>} deps.submitLoginForm  clicks Login and waits for the next page to load
- * @param {(request: {image: string, mime: string, attempt: number, maxAttempts: number, signal?: AbortSignal, log: Function}) => Promise<string>} [deps.onSecurityCode]
- *   Gets the code image (base64) and returns the code to type. Whatever it throws ends the login.
+ * @param {(request: {image: string, mime: string, attempt: number, maxAttempts: number, signal?: AbortSignal, log: Function}) => Promise<string|null>} [deps.onSecurityCode]
+ *   Gets the code image (base64) and returns the code to type or null to abstain.
+ *   Whatever it throws ends the login.
  *   Without it a code box fails the login with a `no_provider` security code error.
  * @param {(report: {attempt: number, outcome: 'accepted'|'rejected'|'abandoned', log: Function}) => Promise<void>} [deps.onSecurityCodeOutcome]
  *   Told how the portal took each code, and once more when the login ends with the last code
@@ -92,11 +92,12 @@ async function loginWithSecurityCode({
       lastAttempt = attempt;
       const { image_b64: image, image_mime: mime } = await readSecurityCodeImage(page);
       const code = await onSecurityCode({ image, mime, attempt, maxAttempts, signal, log });
+      signal?.throwIfAborted();
+      if (code === null) throw new PortalSecurityCodeError('abstained');
 
       // Enter the code with real key events (click + keyboard.type), like a
       // person typing, rather than an instant .fill(): the form's script
-      // listens for key and pointer events. The person supplied the code;
-      // this only enters it.
+      // listens for key and pointer events.
       const codeInput = page.locator(CODE_INPUT);
       await codeInput.click({ timeout: 15_000 });
       await codeInput.fill('');

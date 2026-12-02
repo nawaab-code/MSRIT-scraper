@@ -37,6 +37,9 @@ jobs:
       - run: npm test
         env:
           SCRAPLING_PYTHON: python
+      - run: "python -m pip install --only-binary=:all: -r requirements-ocr.txt httpx==0.28.1"
+      - run: python -m unittest discover -s test/python -v
+      - run: python -c 'from ocr_service.recognition import DdddRecognizer; DdddRecognizer().warmup()'
 
   publish:
     name: Publish to npm
@@ -48,6 +51,10 @@ jobs:
     permissions:
       contents: read
       id-token: write # npm trusted publishing and the provenance attestation
+    outputs:
+      npm-package: ${{ steps.pack.outputs.npm-package }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+      integrity: ${{ steps.pack.outputs.integrity }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,4 +83,90 @@ jobs:
         run: |
           node -e "const [a,b,c]=process.argv[1].split('.').map(Number); if (a<11 || (a===11 && (b<5 || (b===5 && c<1)))) { console.error('npm '+process.argv[1]+' is too old for trusted publishing'); process.exit(1) }" "$(npm --version)"
       - run: npm ci --ignore-scripts
-      - run: npm publish --provenance --access public
+      - name: Pack and check the npm version
+        id: pack
+        run: |
+          npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/npm-pack.json"
+          node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const [{ name, version, filename, integrity }] =
+            JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, 'npm-pack.json'), 'utf8'));
+          const registry = 'https://registry.npmjs.org';
+          const response = await fetch(`${registry}/${encodeURIComponent(name)}/${encodeURIComponent(version)}`);
+          const exists = response.status !== 404;
+          if (exists) {
+            if (!response.ok) throw new Error(`npm version check failed (HTTP ${response.status})`);
+            const metadata = await response.json();
+            if (metadata.dist?.integrity !== integrity) {
+              throw new Error('This npm version already exists with a different tarball.');
+            }
+            console.log(`${name}@${version} already published with the same integrity.`);
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT,
+            `npm-package=${name}@${version}\ntarball=${filename}\nintegrity=${integrity}\nexists=${exists}\n`);
+          NODE
+      - name: Publish the tarball
+        if: steps.pack.outputs.exists == 'false'
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: npm publish "$RUNNER_TEMP/$TARBALL" --ignore-scripts --provenance --access public
+
+  github-release:
+    name: Publish GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Download and verify the published tarball
+        env:
+          NPM_PACKAGE: ${{ needs.publish.outputs.npm-package }}
+          TARBALL: ${{ needs.publish.outputs.tarball }}
+          INTEGRITY: ${{ needs.publish.outputs.integrity }}
+        run: |
+          npm pack "$NPM_PACKAGE" --ignore-scripts --registry https://registry.npmjs.org --pack-destination "$RUNNER_TEMP"
+          node --input-type=module <<'NODE'
+          import { createHash } from 'node:crypto';
+          import { readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const archive = readFileSync(join(process.env.RUNNER_TEMP, process.env.TARBALL));
+          const integrity = 'sha512-' + createHash('sha512').update(archive).digest('base64');
+          if (integrity !== process.env.INTEGRITY) throw new Error('The npm tarball integrity does not match.');
+          NODE
+      - name: Create release and attach the npm tarball
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          NPM_PACKAGE: ${{ needs.publish.outputs.npm-package }}
+          TARBALL: ${{ needs.publish.outputs.tarball }}
+        run: |
+          existing="$RUNNER_TEMP/existing-release.json"
+          if gh release view "$TAG" --json isDraft,assets > "$existing" 2>/dev/null; then
+            if jq -e --arg tarball "$TARBALL" \
+              '.isDraft == false and any(.assets[]; .name == $tarball)' "$existing" > /dev/null; then
+              echo "Release $TAG is already published with the npm tarball."
+              exit 0
+            fi
+            echo "::error::Release $TAG already exists as a draft or lacks the npm tarball."
+            exit 1
+          fi
+
+          notes="$RUNNER_TEMP/release-notes.md"
+          printf 'Install from npm with `npm install %s`. The attached archive is the published npm tarball.\n' "$NPM_PACKAGE" > "$notes"
+          if [ "$TAG" = "v0.3.0" ]; then
+            cat >> "$notes" <<'NOTES'
+
+          This release adds an optional CPU-only DdddOCR service and the configurable `createOcrClient` export. The client supports HTTPS endpoints and local loopback HTTP. Manual security code providers continue to work.
+
+          See the [local OCR service setup](https://github.com/nawaab-code/MSRIT-scraper/blob/v0.3.0/README.md#local-ocr-service) for Docker Compose, native Python installation, and the HTTP contract.
+          NOTES
+          fi
+          gh release create "$TAG" "$RUNNER_TEMP/$TARBALL" --verify-tag --title "$TAG" --notes-file "$notes"

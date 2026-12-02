@@ -136,9 +136,9 @@ class Session {
  *
  * @param {object} options
  * @param {{usn: string, dob: {dd: string, mm: string, yyyy: string}, secondFactor: {type: 'father_mobile'|'mother_mobile'|'abc_id', value: string}}} options.credentials
- * @param {(request: {image: string, mime: string, attempt: number, maxAttempts: number, signal?: AbortSignal, log: Function}) => Promise<string>} [options.onSecurityCode]
- *   Gets the security code image (base64) and returns what the person typed. Without it, a login that
- *   needs a code fails with `PortalSecurityCodeError` (`no_provider`).
+ * @param {(request: {image: string, mime: string, attempt: number, maxAttempts: number, signal?: AbortSignal, log: Function}) => Promise<string|null>} [options.onSecurityCode]
+ *   Gets the security code image (base64) and returns a code or null to abstain.
+ *   Without a provider, a login that needs a code fails with `PortalSecurityCodeError` (`no_provider`).
  * @param {(report: {attempt: number, outcome: 'accepted'|'rejected'|'abandoned'}) => Promise<void>} [options.onSecurityCodeOutcome]
  * @param {{maxAttempts?: number}} [options.securityCode]  codes to try before giving up (default 3)
  * @param {'navigation'|'auto'|'scrapling'} [options.academicsMode]  default `navigation`

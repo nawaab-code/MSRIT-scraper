@@ -1,0 +1,8 @@
+**
+!requirements-ocr.txt
+!ocr_service/
+ocr_service/*
+!ocr_service/Dockerfile
+!ocr_service/__init__.py
+!ocr_service/app.py
+!ocr_service/recognition.py

@@ -190,6 +190,34 @@ test('a provider that gives up ends the login with its own error and nothing is 
   assert.deepEqual(p.outcomes, [{ attempt: 1, outcome: 'abandoned' }]);
 });
 
+test('a provider may abstain without typing or submitting a code', async () => {
+  const seen = await servePortal();
+  const p = provider(null);
+  await assert.rejects(session(p).login(), {
+    name: 'PortalSecurityCodeError',
+    reason: 'abstained',
+    code: 'security_code_abstained',
+  });
+  assert.equal(seen.posts.length, 0);
+  assert.equal(await page.locator('#cs_cap').inputValue(), '');
+  assert.deepEqual(p.outcomes, [{ attempt: 1, outcome: 'abandoned' }]);
+});
+
+test('an abort while an uncooperative provider is waiting prevents the code from being typed', async () => {
+  const seen = await servePortal();
+  const controller = new AbortController();
+  const cancelled = new Error('synthetic caller cancellation');
+  const p = provider(ANSWER);
+  p.onSecurityCode = async () => {
+    controller.abort(cancelled);
+    return ANSWER;
+  };
+  await assert.rejects(session({ ...p, signal: controller.signal }).login(), (error) => error === cancelled);
+  assert.equal(seen.posts.length, 0);
+  assert.equal(await page.locator('#cs_cap').inputValue(), '');
+  assert.deepEqual(p.outcomes, [{ attempt: 1, outcome: 'abandoned' }]);
+});
+
 test('any other error from the provider ends the login unchanged', async () => {
   await servePortal();
   const p = provider(ANSWER);
