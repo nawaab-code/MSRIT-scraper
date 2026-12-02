@@ -51,6 +51,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ocr-package"
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/ocr-package"
           scraper="$RUNNER_TEMP/ocr-package/package"
-          python -m pip install --only-binary=:all: -r "$scraper/requirements-ocr-build.txt"
+          if [ "$(uname -s)" = "Darwin" ]; then
+            # Recent runners prefer macOS 14 optimized wheels. Resolve against
+            # Ventura explicitly, then install only those compatible wheels.
+            target_arch="$OCR_ARCH"
+            if [ "$target_arch" = "x64" ]; then target_arch="x86_64"; fi
+            wheelhouse="$RUNNER_TEMP/ocr-wheels-$OCR_ARCH"
+            python -m pip download --only-binary=:all: --platform "macosx_13_0_$target_arch" --python-version 3.12 --implementation cp --abi cp312 --dest "$wheelhouse" -r "$scraper/requirements-ocr-build.txt"
+            python -m pip install --no-index --find-links "$wheelhouse" --force-reinstall -r "$scraper/requirements-ocr-build.txt"
+          else
+            python -m pip install --only-binary=:all: -r "$scraper/requirements-ocr-build.txt"
+          fi
           python "$scraper/scripts/build_ocr_runtime.py" --out-dir "$RUNNER_TEMP/frozen-ocr" --arch "$OCR_ARCH"
           python "$scraper/scripts/smoke_ocr_runtime.py" "$RUNNER_TEMP/frozen-ocr/msrit-ocr" --check-parent-exit

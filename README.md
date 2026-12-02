@@ -140,7 +140,27 @@ python3.12 -m venv .venv
 ```
 
 Use `--arch arm64` on a native arm64 interpreter. On Windows use the virtual
-environment's `Scripts/python.exe`. The output is an onedir bundle:
+environment's `Scripts/python.exe`.
+
+macOS runtimes support Ventura 13.0 and later. The macOS pins use ONNX Runtime
+1.23.2 and OpenCV 4.12.0.88, which publish Ventura wheels for both architectures.
+On a newer macOS build host, first download a Ventura-compatible wheelhouse;
+otherwise pip may select NumPy's macOS 14 optimized wheel even with the same
+pinned NumPy version. Use `macosx_13_0_arm64` for Apple Silicon or
+`macosx_13_0_x86_64` for Intel:
+
+```bash
+python -m pip download --only-binary=:all: --platform macosx_13_0_arm64 \
+  --python-version 3.12 --implementation cp --abi cp312 \
+  --dest dist/ocr-wheels -r requirements-ocr-build.txt
+python -m pip install --no-index --find-links dist/ocr-wheels --force-reinstall \
+  -r requirements-ocr-build.txt
+```
+
+Run the builder in that environment. It checks every bundled Mach-O deployment
+target, including Python and extension libraries, and rejects targets newer
+than macOS 13.0. Use a Python build that also supports Ventura. The output is
+an onedir bundle:
 
 ```text
 dist/ocr-runtime/msrit-ocr/

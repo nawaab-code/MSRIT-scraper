@@ -1,8 +1,12 @@
 ddddocr==1.6.1
 numpy==2.2.6
-onnxruntime==1.32.0
+# 1.23.2 provides Python 3.12 macOS 13 wheels for both Intel and Apple Silicon.
+onnxruntime==1.23.2; sys_platform == "darwin"
+onnxruntime==1.32.0; sys_platform != "darwin"
 opencv-python-headless==5.0.0.93; sys_platform == "linux"
-opencv-python==5.0.0.93; sys_platform == "darwin" or sys_platform == "win32"
+# Newer Intel OpenCV wheels require macOS 14.
+opencv-python==4.12.0.88; sys_platform == "darwin"
+opencv-python==5.0.0.93; sys_platform == "win32"
 pillow==12.2.0
 starlette==1.10.0
 uvicorn==0.55.0

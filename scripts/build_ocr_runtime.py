@@ -14,6 +14,44 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURES = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}
+MACH_O_MAGIC = {
+    b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
+    b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca",
+}
+
+
+def validate_macos_runtime(runtime):
+    """Reject a newer deployment target anywhere in the frozen native code."""
+    checked = 0
+    for candidate in runtime.rglob("*"):
+        if not candidate.is_file():
+            continue
+        with candidate.open("rb") as stream:
+            if stream.read(4) not in MACH_O_MAGIC:
+                continue
+        load_commands = subprocess.check_output(["otool", "-l", str(candidate)], text=True)
+        legacy = False
+        targets = []
+        for line in load_commands.splitlines():
+            fields = line.split()
+            if len(fields) < 2:
+                continue
+            if fields[0] == "cmd":
+                legacy = fields[1] == "LC_VERSION_MIN_MACOSX"
+            elif fields[0] == "minos" or (legacy and fields[0] == "version"):
+                target = tuple(int(part) for part in fields[1].split("."))
+                targets.append((target + (0, 0, 0))[:3])
+        if not targets:
+            raise RuntimeError(f"Cannot establish macOS deployment target: {candidate.relative_to(runtime)}")
+        if any(target > (13, 0, 0) for target in targets):
+            raise RuntimeError(
+                f"Bundled binary requires newer than macOS 13.0: {candidate.relative_to(runtime)}. "
+                "Install macOS 13-compatible wheels and use a compatible build interpreter."
+            )
+        checked += 1
+    if not checked:
+        raise RuntimeError("No Mach-O binaries were found in the macOS runtime.")
+    print(f"Verified macOS 13.0 deployment targets for {checked} bundled native binaries.")
 
 
 def validate_build(arch):
@@ -106,6 +144,8 @@ def build(arch, out_dir):
     for distribution in sorted(importlib.metadata.distributions(), key=lambda item: item.metadata["Name"].lower()):
         notices.append(f"{distribution.metadata['Name']}=={distribution.version}")
     (runtime / "THIRD_PARTY_NOTICES.txt").write_text("\n".join(notices) + "\n", encoding="utf-8")
+    if sys.platform == "darwin":
+        validate_macos_runtime(runtime)
     print(f"Native {platform.system()} {arch} runtime: {runtime}")
 
 
