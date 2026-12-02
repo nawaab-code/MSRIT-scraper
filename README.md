@@ -1,5 +1,7 @@
 # msrit-scraper
 
+[![npm version](https://img.shields.io/npm/v/msrit-scraper)](https://www.npmjs.com/package/msrit-scraper) [![licence: PolyForm Strict 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Strict%201.0.0-blue)](LICENSE)
+
 A Node.js library and command line tool that reads a student's **own** records
 from the MSRIT parents portal, with their own credentials, using the Google
 Chrome installed on their computer.
@@ -25,28 +27,122 @@ repository's `main` branch, so those URLs resolve once the repository is
 public. Validators can use the files in `schema/` (or `msrit-scraper/schema/*.json`
 from the package) directly in the meantime.
 
-## Requirements
+## Which install is for me?
 
-- **Node.js 22 or newer.**
-- **Google Chrome**, installed normally. The library drives it through
-  [Playwright](https://playwright.dev) with `channel: 'chrome'`. The portal's
-  login does not accept Playwright's bundled Chromium, and the library never
-  falls back to it: if Chrome is missing you get a `ChromeNotInstalledError`.
-  You do not need to run `playwright install`.
-- Python is only needed to run the optional [attendance and CIE reader](#optional-python-reader)
-  or [OCR service](#local-ocr-service) outside a container.
+| Your setup | Use | Command |
+| --- | --- | --- |
+| A Node.js project | The latest release from [npm](https://www.npmjs.com/package/msrit-scraper) | `npm install msrit-scraper` |
+| You need exactly the same code every time | A pinned [GitHub release](https://github.com/nawaab-code/MSRIT-scraper/releases) tag, or a full commit hash | `npm install github:nawaab-code/MSRIT-scraper#v0.4.0` |
+| You only want to run it once from a terminal | The command line tool, no install | `npx msrit-scrape --help` |
+| You are a student and want an app, not a library | [Better University, the app for students](https://github.com/Nawaab-Labs/university-social-apps) | |
 
-## Install
+- **Node.js:** 22 or newer (tested on 22 and 24).
+- **Google Chrome:** must be installed. The portal does not accept Playwright's bundled Chromium.
+- **Operating systems:** macOS, Linux and Windows. The scraper itself only needs Node and Chrome on all three. The optional bundled OCR runtime needs macOS 13 (Ventura) or newer on a Mac, and each OS and CPU needs its own build (see [Bundled desktop OCR](#bundled-desktop-ocr)).
+- **Versions:** 0.1.x was withdrawn and cannot be installed. Use 0.2.0 or newer; [0.4.0](https://github.com/nawaab-code/MSRIT-scraper/releases/tag/v0.4.0) is the latest.
+
+## Install guide
+
+Work through the steps in order. Open the one for your operating system in step 1.
+
+### 1. Install Node.js 22+ and Chrome
+
+<details>
+<summary><b>macOS</b></summary>
+
+1. Install Node.js 22 or newer from [nodejs.org](https://nodejs.org), or with Homebrew:
+   ```bash
+   brew install node
+   ```
+2. Install [Google Chrome](https://www.google.com/chrome/) the normal way (drag it into Applications).
+3. Check:
+   ```bash
+   node --version
+   ```
+   **It worked if** it prints `v22.` or higher.
+
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
+
+1. Install Node.js 22 or newer from [nodejs.org](https://nodejs.org) or your package manager or a version manager such as nvm.
+2. Install Google Chrome (the `google-chrome` build, not Chromium) from [google.com/chrome](https://www.google.com/chrome/).
+3. Check:
+   ```bash
+   node --version
+   google-chrome --version
+   ```
+   **It worked if** you see `v22.` or higher, and a Chrome version number.
+
+</details>
+
+<details>
+<summary><b>Windows</b></summary>
+
+1. Install Node.js 22 or newer from [nodejs.org](https://nodejs.org), or:
+   ```powershell
+   winget install OpenJS.NodeJS
+   ```
+2. Install [Google Chrome](https://www.google.com/chrome/) the normal way.
+3. Open a new terminal and check:
+   ```powershell
+   node --version
+   ```
+   **It worked if** it prints `v22.` or higher.
+
+</details>
+
+### 2. Add it to your project
+
+<details open>
+<summary><b>From npm (most people)</b></summary>
 
 ```bash
 npm install msrit-scraper
 ```
 
-Until the first release is on npm, install from GitHub:
+**It worked if** `npm ls msrit-scraper` lists a version of 0.2.0 or newer.
+
+</details>
+
+<details>
+<summary><b>A pinned GitHub tag or commit</b></summary>
 
 ```bash
-npm install github:nawaab-code/MSRIT-scraper
+npm install github:nawaab-code/MSRIT-scraper#v0.4.0
 ```
+
+Replace `v0.4.0` with any [release tag](https://github.com/nawaab-code/MSRIT-scraper/releases) or a full commit hash.
+
+**It worked if** `npm ls msrit-scraper` shows the GitHub address.
+
+</details>
+
+### 3. Check that Chrome is found
+
+```bash
+npx msrit-scrape doctor
+```
+
+**It worked if** it finishes without a `chrome_not_installed` error and reports that Chrome looks like ordinary Chrome. You do not need `playwright install`.
+
+### 4. Run the quick start
+
+Copy the [Quick start](#quick-start) below into a file and run it with `node`.
+
+**It worked if** it prints the student's details, then `[]` for the errors.
+
+<details>
+<summary><b>Troubleshooting</b></summary>
+
+- **Chrome not found** (`ChromeNotInstalledError`, exit code 6): install normal Google Chrome and open a new terminal. Chromium and Playwright's own browsers are not used. Check that `chrome` or `google-chrome` starts.
+- **"Playwright browsers" or `playwright install` messages:** ignore them. The library drives your installed Chrome and never downloads a browser.
+- **Python or Scrapling:** only needed for `academicsMode: 'scrapling'` and for running the OCR service from source. Install Python 3.12 and run `pip install -r requirements-scrapling.txt`. The default mode needs no Python. If the Python reader fails, the library falls back to the browser.
+- **Security code errors** (`no_provider`): pass an `onSecurityCode` function. See [The security code](#the-security-code).
+- **Node too old:** `npm install` warns about `engines`. Upgrade to Node 22 or newer.
+
+</details>
 
 ## Quick start
 
