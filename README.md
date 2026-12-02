@@ -143,7 +143,10 @@ Use `--arch arm64` on a native arm64 interpreter. On Windows use the virtual
 environment's `Scripts/python.exe`.
 
 macOS runtimes support Ventura 13.0 and later. The macOS pins use ONNX Runtime
-1.23.2 and OpenCV 4.12.0.88, which publish Ventura wheels for both architectures.
+1.19.2 and OpenCV 4.12.0.88. Static inspection of the published wheels verifies
+that their native binaries support this baseline on both architectures.
+Wheel tags alone are insufficient: newer ONNX wheels tagged macOS 13 contain
+binaries requiring macOS 13.3 or 13.4.
 On a newer macOS build host, first download a Ventura-compatible wheelhouse;
 otherwise pip may select NumPy's macOS 14 optimized wheel even with the same
 pinned NumPy version. Use `macosx_13_0_arm64` for Apple Silicon or
@@ -159,8 +162,17 @@ python -m pip install --no-index --find-links dist/ocr-wheels --force-reinstall 
 
 Run the builder in that environment. It checks every bundled Mach-O deployment
 target, including Python and extension libraries, and rejects targets newer
-than macOS 13.0. Use a Python build that also supports Ventura. The output is
-an onedir bundle:
+than macOS 13.0. Use a Python build that also supports Ventura.
+
+Windows builds inspect every bundled PE binary's imports, including delayed
+imports and forwarded exports. The build fails if an imported VC14
+`VCRUNTIME`, `MSVCP` or `CONCRT` DLL is absent from the bundle; a VC runtime
+installed on the build machine cannot satisfy this check. Windows system
+libraries, including the operating system's Universal CRT, remain OS
+dependencies. This static check complements the frozen worker smoke test;
+it does not establish clean-machine compatibility by itself.
+
+The output is an onedir bundle:
 
 ```text
 dist/ocr-runtime/msrit-ocr/

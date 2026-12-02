@@ -4,6 +4,7 @@ import argparse
 import importlib.metadata
 import importlib.util
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -18,6 +19,66 @@ MACH_O_MAGIC = {
     b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
     b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca",
 }
+VC_RUNTIME_DLL = re.compile(r"(?:vcruntime|msvcp|concrt)14[a-z0-9_]*\.dll", re.IGNORECASE)
+
+
+def validate_windows_runtime(runtime):
+    """Require imported VC runtime DLLs inside the bundle, never on the host."""
+    # pefile is a Windows dependency of the pinned PyInstaller build package.
+    # PyInstaller's VC include rules collect these DLLs even from System32;
+    # this verifies the resulting bundle rather than trusting runner state.
+    import pefile
+
+    native_files = []
+    for candidate in runtime.rglob("*"):
+        if candidate.is_file():
+            with candidate.open("rb") as stream:
+                if stream.read(2) == b"MZ":
+                    native_files.append(candidate)
+    if not native_files:
+        raise RuntimeError("No PE binaries were found in the Windows runtime.")
+    bundled = {candidate.name.casefold() for candidate in native_files}
+    required = set()
+    missing = []
+    for candidate in native_files:
+        pe = pefile.PE(str(candidate), fast_load=True)
+        try:
+            pe.parse_data_directories(
+                directories=[
+                    pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"],
+                    pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT"],
+                    pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_EXPORT"],
+                ],
+                import_dllnames_only=True,
+                forwarded_exports_only=True,
+            )
+            imports = [
+                entry.dll.decode("ascii")
+                for table in ("DIRECTORY_ENTRY_IMPORT", "DIRECTORY_ENTRY_DELAY_IMPORT")
+                for entry in getattr(pe, table, [])
+            ]
+            exports = getattr(pe, "DIRECTORY_ENTRY_EXPORT", None)
+            if exports is not None:
+                imports.extend(
+                    symbol.forwarder.decode("ascii").split(".", 1)[0] + ".dll"
+                    for symbol in exports.symbols if symbol.forwarder is not None
+                )
+            for name in imports:
+                if VC_RUNTIME_DLL.fullmatch(name):
+                    required.add(name.casefold())
+                    if name.casefold() not in bundled:
+                        missing.append(f"{candidate.relative_to(runtime)} imports {name}")
+        finally:
+            pe.close()
+    if missing:
+        raise RuntimeError(
+            "Windows runtime is missing bundled Visual C++ DLLs: " + "; ".join(sorted(missing))
+            + ". The build host's installed VC runtime cannot satisfy this release check."
+        )
+    print(
+        f"Verified bundled Visual C++ dependencies for {len(native_files)} PE binaries: "
+        + (", ".join(sorted(required)) if required else "no VC14 imports")
+    )
 
 
 def validate_macos_runtime(runtime):
@@ -146,6 +207,8 @@ def build(arch, out_dir):
     (runtime / "THIRD_PARTY_NOTICES.txt").write_text("\n".join(notices) + "\n", encoding="utf-8")
     if sys.platform == "darwin":
         validate_macos_runtime(runtime)
+    elif sys.platform == "win32":
+        validate_windows_runtime(runtime)
     print(f"Native {platform.system()} {arch} runtime: {runtime}")
 
 
