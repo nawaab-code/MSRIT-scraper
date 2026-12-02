@@ -78,6 +78,17 @@ By signing off you certify the following (Developer Certificate of Origin 1.1):
 > indefinitely and may be redistributed consistent with this project or the
 > open source license(s) involved.
 
+## Licence of contributions
+
+This project is licensed under the [PolyForm Strict License 1.0.0](LICENSE).
+By submitting a contribution you agree that:
+
+- it is accepted under that same licence, and
+- the maintainers may relicense your contribution, for example under a
+  different licence in a later version of the project.
+
+Only submit work you have the right to submit on these terms.
+
 ## Reporting problems
 
 Bugs and feature requests go in GitHub issues. Security problems do not: see
