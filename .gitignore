@@ -1,0 +1,27 @@
+node_modules/
+npm-debug.log*
+
+# Anything the library or its tools can save while debugging holds a student's
+# real portal data. Never commit it.
+logs/
+tmp/
+*-capture/
+msrit-scraper-captures/
+error_*.html
+error_*.png
+
+# Credentials, in any form
+.env
+.env.*
+credentials*.json
+
+# Python (optional Scrapling reader)
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editor and OS
+.DS_Store
+.idea/
+.vscode/

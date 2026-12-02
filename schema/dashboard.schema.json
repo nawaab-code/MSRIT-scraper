@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nawaab-code/MSRIT-scraper/main/schema/dashboard.schema.json",
+  "title": "Dashboard: student identity and registered courses",
+  "description": "IDENTITY data set. What the portal dashboard shows: who the student is, the programme they are enrolled in, and the courses they are registered for. A consumer that does not trust a client to say who it is should not accept this from one.",
+  "type": "object",
+  "required": ["student", "courses"],
+  "properties": {
+    "student": {
+      "type": "object",
+      "required": ["usn", "name", "program", "semester", "section"],
+      "properties": {
+        "usn": { "$ref": "common.schema.json#/$defs/usn" },
+        "name": {
+          "description": "Null when the dashboard layout did not put a readable name next to the USN.",
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "program": {
+          "description": "Programme as the portal writes it, for example `B.E-CY`.",
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "semester": { "type": ["integer", "null"], "minimum": 1, "maximum": 20 },
+        "section": {
+          "description": "A single letter.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z]$"
+        }
+      }
+    },
+    "courses": {
+      "description": "Empty between semesters, once registration has been cleared. That is a real state, not a failure.",
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/course" }
+    }
+  },
+  "$defs": {
+    "course": {
+      "type": "object",
+      "required": ["code", "name", "course_id", "sec_id", "sem_id"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "course_id": { "description": "The portal's own id for the course.", "type": ["integer", "null"] },
+        "sec_id": { "description": "The portal's own id for the section.", "type": ["integer", "null"] },
+        "sem_id": { "description": "The portal's own id for the semester offering.", "type": ["integer", "null"] }
+      }
+    }
+  }
+}

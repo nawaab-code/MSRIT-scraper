@@ -1,0 +1,4 @@
+# Optional extra for `academicsMode: 'scrapling'`: a static HTTP reader for the
+# attendance and CIE pages. Login still happens in Chrome. Not needed for the
+# default `navigation` mode.
+scrapling[fetchers]==0.4.15

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nawaab-code/MSRIT-scraper/main/schema/coe.schema.json",
+  "title": "CoE calendar",
+  "description": "COHORT data set, not a student's own: one CoE calendar covers every cohort it lists. What `readCoeCalendar` returns, with `markedDays` renamed `marked_days`. Events and marked days are two views of the same page and are deliberately not merged here.",
+  "type": "object",
+  "required": ["coe", "events", "marked_days"],
+  "properties": {
+    "coe": {
+      "type": "object",
+      "required": ["portal_id", "title", "start_date", "end_date", "cohorts_raw"],
+      "properties": {
+        "portal_id": {
+          "description": "The portal's own yearId. Null when the page's title matched no entry in its menu.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9]+$"
+        },
+        "title": {
+          "description": "Required: the title is what a CoE is identified by. A page with no title is no CoE, and the document omits `coe` altogether.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "start_date": { "oneOf": [{ "$ref": "common.schema.json#/$defs/plainDate" }, { "type": "null" }] },
+        "end_date": { "oneOf": [{ "$ref": "common.schema.json#/$defs/plainDate" }, { "type": "null" }] },
+        "cohorts_raw": {
+          "description": "The 'Associated To' cohorts as the portal writes them, for example `BE-CY-Semester 5`. May be empty, and then no cohort resolves to this calendar.",
+          "type": "array",
+          "maxItems": 200,
+          "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start_date", "end_date", "title", "kind"],
+        "properties": {
+          "start_date": { "$ref": "common.schema.json#/$defs/plainDate" },
+          "end_date": { "$ref": "common.schema.json#/$defs/plainDate" },
+          "title": { "type": "string", "minLength": 1 },
+          "kind": { "description": "Null when neither the grid nor the title says (for example `Last Working Day`).", "enum": ["holiday", "exam", "feedback", "display", null] }
+        }
+      }
+    },
+    "marked_days": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["date", "kind"],
+        "properties": {
+          "date": { "$ref": "common.schema.json#/$defs/plainDate" },
+          "kind": { "enum": ["holiday", "exam", "feedback", "display"] }
+        }
+      }
+    },
+    "other_coes": {
+      "description": "The page's 'Other CoE's' menu. Informational.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "portal_id"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "portal_id": { "type": "string", "pattern": "^[0-9]+$" }
+        }
+      }
+    }
+  }
+}

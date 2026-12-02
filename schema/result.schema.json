@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nawaab-code/MSRIT-scraper/main/schema/result.schema.json",
+  "title": "Scrape result",
+  "description": "The one document a scrape returns. Every data set is optional because a run reads only the stages asked for, and one stage failing does not discard the others: a failure shows up in `errors`, and that data set is absent. Attendance and CIE are under `academics`, not folded into `courses`, so identity data (`student`, `courses`) and academic data stay in separate keys: a consumer that accepts only academic data from a student can validate the `academics` and `academic_history` values against their own schemas and ignore everything else.",
+  "type": "object",
+  "required": ["schema_version", "errors"],
+  "properties": {
+    "schema_version": {
+      "description": "Bumped on a breaking change to any schema in this directory. See README.md.",
+      "const": 1
+    },
+    "student": { "$ref": "dashboard.schema.json#/properties/student" },
+    "courses": { "$ref": "dashboard.schema.json#/properties/courses" },
+    "fee_profile": { "$ref": "fee-profile.schema.json" },
+    "academics": { "$ref": "academics.schema.json" },
+    "timetable": { "$ref": "timetable.schema.json" },
+    "coe": { "$ref": "coe.schema.json" },
+    "academic_history": { "$ref": "academic-history.schema.json" },
+    "photo": { "$ref": "photo.schema.json" },
+    "errors": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/error" }
+    }
+  },
+  "$defs": {
+    "error": {
+      "type": "object",
+      "required": ["stage", "code", "message"],
+      "properties": {
+        "stage": {
+          "enum": ["login", "dashboard", "fee_profile", "academics", "timetable", "coe", "academic_history", "photo"]
+        },
+        "code": {
+          "description": "Stable and machine readable, lower snake case. Not an enum, so a new code is not a breaking change. Codes the library uses: auth_failed, portal_changed, portal_unreachable, portal_identity_blocked, portal_network_blocked, security_code_timeout, security_code_too_many_wrong, security_code_no_provider, chrome_not_installed, rate_limited, unknown.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "message": {
+          "description": "For a developer's log. Never user-facing copy, and never carries portal text or credentials.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

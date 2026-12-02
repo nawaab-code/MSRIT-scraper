@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nawaab-code/MSRIT-scraper/main/schema/timetable.schema.json",
+  "title": "Timetable",
+  "description": "SECTION data set, not a student's own: one section's timetable serves every student in it. The weeks `readTimetable` returns, without its `warnings`. At most 40 weeks and 300 slots a week.",
+  "type": "object",
+  "required": ["weeks"],
+  "properties": {
+    "weeks": {
+      "description": "Oldest week first. A week with no classes is kept, with an empty slots array, because exam and holiday weeks are real.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "required": ["week_start", "slots"],
+        "properties": {
+          "week_start": {
+            "description": "The Monday of the week.",
+            "$ref": "common.schema.json#/$defs/plainDate"
+          },
+          "slots": {
+            "type": "array",
+            "maxItems": 300,
+            "items": { "$ref": "#/$defs/slot" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slot": {
+      "type": "object",
+      "required": ["day", "start", "end", "course_code", "course_name", "faculty", "room", "lab_batch"],
+      "properties": {
+        "day": { "description": "ISO weekday, 1 is Monday and 7 is Sunday.", "type": "integer", "minimum": 1, "maximum": 7 },
+        "start": { "$ref": "common.schema.json#/$defs/timeOfDay" },
+        "end": { "$ref": "common.schema.json#/$defs/timeOfDay" },
+        "course_code": { "type": ["string", "null"], "minLength": 1, "maxLength": 40 },
+        "course_name": { "type": ["string", "null"], "minLength": 1, "maxLength": 200 },
+        "faculty": { "type": ["string", "null"], "minLength": 1, "maxLength": 200 },
+        "room": { "type": ["string", "null"], "minLength": 1, "maxLength": 60 },
+        "lab_batch": { "description": "For example `BATCH 1`. Carried through, drives nothing.", "type": ["string", "null"], "minLength": 1, "maxLength": 40 }
+      }
+    }
+  }
+}

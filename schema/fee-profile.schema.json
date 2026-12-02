@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nawaab-code/MSRIT-scraper/main/schema/fee-profile.schema.json",
+  "title": "Fee profile",
+  "description": "IDENTITY data set, and personal data (email, mobile). The 'Student Basic Details' block on the portal's FEE page. Handle it as personal data; a consumer that does not trust a client to say who it is should not accept this from one.",
+  "type": "object",
+  "required": ["email", "mobile", "quota", "category_claimed", "category_alloted", "course_full", "batch"],
+  "properties": {
+    "email": { "$ref": "common.schema.json#/$defs/nullableText" },
+    "mobile": { "$ref": "common.schema.json#/$defs/nullableText" },
+    "quota": { "$ref": "common.schema.json#/$defs/nullableText" },
+    "category_claimed": { "$ref": "common.schema.json#/$defs/nullableText" },
+    "category_alloted": { "$ref": "common.schema.json#/$defs/nullableText" },
+    "course_full": {
+      "description": "The full course name, for example `Computer Science and Engineering (Cyber Security)`.",
+      "$ref": "common.schema.json#/$defs/nullableText"
+    },
+    "batch": { "description": "Admission batch year, as text.", "$ref": "common.schema.json#/$defs/nullableText" }
+  }
+}
