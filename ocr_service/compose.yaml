@@ -1,0 +1,23 @@
+services:
+  ocr:
+    build:
+      context: ..
+      dockerfile: ocr_service/Dockerfile
+    ports:
+      - "127.0.0.1:8765:8765"
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8765/healthz', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 30s

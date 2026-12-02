@@ -32,7 +32,7 @@
           "enum": ["login", "dashboard", "fee_profile", "academics", "timetable", "coe", "academic_history", "photo"]
         },
         "code": {
-          "description": "Stable and machine readable, lower snake case. Not an enum, so a new code is not a breaking change. Codes the library uses: auth_failed, portal_changed, portal_unreachable, portal_identity_blocked, portal_network_blocked, security_code_timeout, security_code_too_many_wrong, security_code_no_provider, chrome_not_installed, rate_limited, unknown.",
+          "description": "Stable and machine readable, lower snake case. Not an enum, so a new code is not a breaking change. Codes the library uses: auth_failed, portal_changed, portal_unreachable, portal_identity_blocked, portal_network_blocked, security_code_timeout, security_code_too_many_wrong, security_code_no_provider, security_code_abstained, chrome_not_installed, rate_limited, unknown.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$"
         },

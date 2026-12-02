@@ -33,8 +33,8 @@ from the package) directly in the meantime.
   login does not accept Playwright's bundled Chromium, and the library never
   falls back to it: if Chrome is missing you get a `ChromeNotInstalledError`.
   You do not need to run `playwright install`.
-- Python is **not** needed. An optional Python reader for attendance and CIE
-  pages exists (see [Optional: Python reader](#optional-python-reader)).
+- Python is only needed to run the optional [attendance and CIE reader](#optional-python-reader)
+  or [OCR service](#local-ocr-service) outside a container.
 
 ## Install
 
@@ -98,10 +98,11 @@ session is already logged in, so one login serves every read.
 ## The security code
 
 The portal's login form shows a small image of a few characters. The library
-reads that image and passes it to **your** `onSecurityCode` function; you show
-it to the person and return what they type. The library then types it into the
-form. If the portal rejects it, your function is called again with the new
-image (`attempt` goes up, to `maxAttempts`, 3 by default).
+reads it and passes it to your `onSecurityCode` function. You can prompt the
+person for an answer or configure the optional OCR client below. The library
+types the supplied answer into the form. If the portal rejects it, your
+function receives the new image on the next attempt, up to `maxAttempts`
+(3 by default).
 
 ```js
 onSecurityCode: async ({ image, mime, attempt, maxAttempts, signal }) => {
@@ -110,11 +111,119 @@ onSecurityCode: async ({ image, mime, attempt, maxAttempts, signal }) => {
 }
 ```
 
-The library itself does not read, guess or solve the code. If you pass no
-`onSecurityCode` and the portal asks for one, the login fails with a
-`PortalSecurityCodeError` whose `reason` is `no_provider`. The image and the
-code are never logged. Pass `onSecurityCodeOutcome` to be told how the portal
-took each code (`accepted`, `rejected`, or `abandoned`).
+When a code is required, omitting `onSecurityCode` raises
+`PortalSecurityCodeError` with reason `no_provider`. A provider that returns
+`null` raises the same class with reason `abstained`, without submitting the
+login form. The image and the code are never logged. Pass
+`onSecurityCodeOutcome` to receive `accepted`, `rejected`, or `abandoned`.
+
+### Local OCR service
+
+Start the CPU-only DdddOCR service from a source checkout or from the installed
+package directory. Compose publishes the service on `127.0.0.1:8765`.
+
+```bash
+docker compose -f ocr_service/compose.yaml up -d --build --wait
+curl --fail http://127.0.0.1:8765/healthz
+```
+
+For a native installation, use Python 3.12 on a machine with compatible
+ONNX Runtime and OpenCV wheels.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: -r requirements-ocr.txt
+.venv/bin/python -m uvicorn ocr_service.app:app --host 127.0.0.1 --port 8765 \
+  --workers 1 --no-access-log --no-proxy-headers --ws none --limit-concurrency 32 \
+  --timeout-keep-alive 3
+```
+
+`requirements-ocr.txt` pins DdddOCR and the Python runtime dependencies. The
+service loads both bundled models at startup and becomes healthy after both
+run on a synthetic image. The npm client itself needs only Node.js.
+
+```js
+const { createOcrClient, DEFAULT_OCR_ENDPOINT } = require('msrit-scraper/ocr');
+
+const recognize = createOcrClient({ endpoint: DEFAULT_OCR_ENDPOINT });
+const onSecurityCode = async (request) => {
+  let code;
+  try {
+    code = await recognize(request);
+  } catch {
+    request.signal?.throwIfAborted();
+  }
+  return code ?? askThePerson(request.image, request.mime);
+};
+// Pass onSecurityCode to createSession() or scrape().
+```
+
+The same exports are available from `msrit-scraper`. To fail the login on an
+abstention, pass `recognize` directly as `onSecurityCode`. The client takes
+`{ endpoint, timeoutMs?, headers? }` and returns an async function accepting
+`{ image, mime, signal? }`. The deadline for the entire request defaults to
+10 seconds, including the response body. The client reads up to 4 KiB, rejects
+redirects and requires a JSON response with an uppercase five-character ASCII
+alphanumeric code or `null`. HTTP and protocol failures throw
+`Error('OCR request failed.')`. Caller cancellation raises the abort signal's
+original reason.
+
+#### HTTP contract
+
+`POST /v1/ocr` expects `Content-Type: application/json` and an
+uncompressed UTF-8 body with the base64 image and its MIME type.
+
+```json
+{"image":"<base64 image bytes>","mime":"image/png"}
+```
+
+Send a single PNG (`image/png`) or JPEG (`image/jpeg`) image. Limits are
+256 KiB decoded, 349,784 bytes for the JSON body, 1,000,000 pixels, 4,096 pixels
+on the longest side, and a width-to-height ratio between 0.5 and 32 inclusive.
+The default and beta models must agree on the five-character code on both the
+original image and the central crop. The crop removes 4.5% of the width and
+12% of the height from each side on the corresponding axis, rounded to pixels.
+Each model must have at least 0.95 confidence on the crop.
+
+| Status | Response |
+| --- | --- |
+| 200 | `{"code":"A0B23"}` on agreement, or `{"code":null}` when either model abstains or disagrees |
+| 400 | `{"error":"invalid_request"}` for malformed JSON or base64, or `{"error":"invalid_image"}` for invalid image bytes or geometry |
+| 408 | `{"error":"request_timeout"}` when uploading the body takes over 3 seconds |
+| 413 | `{"error":"payload_too_large"}` when the body or decoded image exceeds the byte limit |
+| 415 | `{"error":"unsupported_media_type"}` for a non-JSON content type or compressed request |
+| 500 | `{"error":"inference_failed"}` if recognition fails internally |
+| 503 | The worker is unavailable or already handling a request |
+| 504 | `{"error":"inference_timeout"}` when recognition takes over 6 seconds |
+
+The service admits one request at a time with no queue. After an inference
+deadline or a disconnect, CPU work already running may finish and keeps the
+slot until it exits. `GET /healthz` returns `200 {"status":"ok"}` after model
+warmup, including while the OCR slot is busy.
+
+#### Privacy
+
+The OCR request body carries the image and MIME type. Portal credentials,
+cookies, and student records stay with the scraper. The service processes
+images and codes in memory, marks its responses `Cache-Control: no-store`,
+and disables access logs in the commands above. The supplied service binds
+to loopback on the host and has no application authentication. For a remote
+deployment, put it behind an authenticated HTTPS reverse proxy with request
+and response body logging disabled. Pass authentication headers such as
+`Authorization` through the client's explicit `headers` option. The client
+accepts plain HTTP only on `localhost`, `127.0.0.1` and `[::1]`, and rejects
+credentials, query strings and fragments in endpoint URLs.
+
+#### Tests
+
+Run the synthetic OCR tests from a source checkout.
+
+```bash
+npm ci
+node --test test/ocr.test.js test/securityCode.test.js
+.venv/bin/python -m pip install -r requirements-ocr.txt httpx==0.28.1
+.venv/bin/python -m unittest discover -s test/python -v
+```
 
 ## Credentials
 
@@ -185,7 +294,7 @@ Import them from `msrit-scraper` (or `msrit-scraper/errors`).
 | `PortalUnreachableError` | `portal_unreachable` | Connection refused, reset, timed out or not resolved. |
 | `PortalIdentityBlockedError` | `portal_identity_blocked` | The portal answered "Login not allowed" to this browser. |
 | `PortalNetworkBlockedError` | `portal_network_blocked` | The portal refuses this network (a VPN or proxy page). |
-| `PortalSecurityCodeError` | `security_code_no_provider`, `security_code_timeout`, `security_code_too_many_wrong` | The login needed a code and could not get a right one. |
+| `PortalSecurityCodeError` | `security_code_no_provider`, `security_code_abstained`, `security_code_timeout`, `security_code_too_many_wrong` | The login needed a code and could not get a right one. |
 | `ChromeNotInstalledError` | `chrome_not_installed` | Google Chrome could not be started. |
 | `RateLimitedError` | `rate_limited` | The portal is limiting the request rate. |
 

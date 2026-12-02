@@ -1,0 +1,8 @@
+ddddocr==1.6.1
+numpy==2.2.6
+onnxruntime==1.32.0
+opencv-python-headless==5.0.0.93; sys_platform == "linux"
+opencv-python==5.0.0.93; sys_platform == "darwin" or sys_platform == "win32"
+pillow==12.2.0
+starlette==1.10.0
+uvicorn==0.55.0

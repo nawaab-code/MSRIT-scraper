@@ -14,6 +14,7 @@ const readers = require('./readers');
 const results = require('./results');
 const { validateCredentials, SECOND_FACTOR_TYPES } = require('./credentials');
 const { checkPortalIdentity } = require('./identityCheck');
+const { createOcrClient, DEFAULT_OCR_ENDPOINT } = require('./ocr');
 const { weeksFromDayTables } = require('./timetableParse');
 const { eventsFromMonths } = require('./coeParse');
 const { academicHistoryFromPage } = require('./examHistoryParse');
@@ -33,6 +34,8 @@ module.exports = {
   SECOND_FACTOR_TYPES,
   validateCredentials,
   checkPortalIdentity,
+  createOcrClient,
+  DEFAULT_OCR_ENDPOINT,
   // Readers (take a logged-in `session.raw`)
   readers,
   // Errors

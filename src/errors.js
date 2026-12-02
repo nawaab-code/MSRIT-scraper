@@ -19,6 +19,7 @@ const ERROR_CODES = Object.freeze({
   PORTAL_IDENTITY_BLOCKED: 'portal_identity_blocked',
   PORTAL_NETWORK_BLOCKED: 'portal_network_blocked',
   SECURITY_CODE_NO_PROVIDER: 'security_code_no_provider',
+  SECURITY_CODE_ABSTAINED: 'security_code_abstained',
   SECURITY_CODE_TIMEOUT: 'security_code_timeout',
   SECURITY_CODE_TOO_MANY_WRONG: 'security_code_too_many_wrong',
   CHROME_NOT_INSTALLED: 'chrome_not_installed',
@@ -102,15 +103,15 @@ class PortalNetworkBlockedError extends PortalUnreachableError {
 /** Why a login that needed a security code could not get one. */
 const SECURITY_CODE_REASONS = Object.freeze({
   no_provider: 'The portal asked for a security code and no onSecurityCode function was given.',
+  abstained: 'The provider did not supply a security code.',
   timeout: 'No security code was supplied in time.',
   too_many_wrong: 'The portal rejected the security code too many times.',
 });
 
 /**
- * The login needed a security code and could not get one. `reason` is one of
- * `no_provider`, `timeout` and `too_many_wrong` (`code` is `security_code_` plus
- * the reason). An `onSecurityCode` function may throw this with `timeout` when
- * the person never answered. None of these means the credentials are wrong.
+ * The login needed a security code and could not get one. `code` is
+ * `security_code_` plus one of the keys in SECURITY_CODE_REASONS. An
+ * `onSecurityCode` function may throw this with `timeout` when an answer is late.
  */
 class PortalSecurityCodeError extends Error {
   constructor(reason) {
