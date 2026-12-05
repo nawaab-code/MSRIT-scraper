@@ -1,2 +1,2 @@
 -r requirements-ocr.txt
-pyinstaller==6.17.0
+pyinstaller==6.22.3
